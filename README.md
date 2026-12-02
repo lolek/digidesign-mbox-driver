@@ -7,7 +7,7 @@ Free, open source, no kernel extensions, no security changes - just a double-cli
   <img src="docs/images/mbox-front-back.jpg" width="640" alt="Digidesign Mbox, front and back">
 </p>
 
-[Česky ↓](README.cs.md)
+**Website:** [help.lolek.cz](https://help.lolek.cz) · [Česky ↓](README.cs.md)
 
 ---
 

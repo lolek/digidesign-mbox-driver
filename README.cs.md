@@ -7,7 +7,7 @@ Zdarma, open source, bez rozšíření jádra a bez zásahů do zabezpečení �
   <img src="docs/images/mbox-front-back.jpg" width="640" alt="Digidesign Mbox zepředu a zezadu">
 </p>
 
-[English ↑](README.md)
+**Web:** [help.lolek.cz](https://help.lolek.cz) · [English ↑](README.md)
 
 ---
 
