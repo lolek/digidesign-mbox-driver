@@ -30,7 +30,7 @@ jobs:
           CAPPM=-40 ./drift_sim
 
   macos:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: Build installer
