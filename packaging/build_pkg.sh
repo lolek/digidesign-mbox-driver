@@ -57,13 +57,14 @@ codesign --force --sign "$SIGN_ID" "$DRIVER"
 
 # ---- 2. USB engine (mboxd) + test tool (mboxctl) ----------------------------
 echo "==> Building USB engine"
-LIBUSB_CFLAGS="-I$LIBUSB_PREFIX/include/libusb-1.0"
+# Arrays keep paths with spaces (e.g. iCloud Drive's "Mobile Documents") intact.
+LIBUSB_CFLAGS=(-I"$LIBUSB_PREFIX/include/libusb-1.0")
 # libusb's macOS backend needs IOKit, CoreFoundation, Security and the ObjC runtime.
-LIBUSB_LIBS="$LIBUSB_PREFIX/lib/libusb-1.0.a -lobjc -framework IOKit -framework CoreFoundation -framework Security"
-clang -O2 -Wall $ARCHS $MINOS -DMBOXD_VERSION="\"$VERSION\"" $LIBUSB_CFLAGS \
-    -o "$SUPPORT/mboxd" "$ROOT/src/engine/mboxd.c" $LIBUSB_LIBS -lm
-clang -O2 -Wall $ARCHS $MINOS $LIBUSB_CFLAGS \
-    -o "$SUPPORT/mboxctl" "$ROOT/src/tools/mboxctl.c" $LIBUSB_LIBS -lm
+LIBUSB_LIBS=("$LIBUSB_PREFIX/lib/libusb-1.0.a" -lobjc -framework IOKit -framework CoreFoundation -framework Security)
+clang -O2 -Wall $ARCHS $MINOS -DMBOXD_VERSION="\"$VERSION\"" "${LIBUSB_CFLAGS[@]}" \
+    -o "$SUPPORT/mboxd" "$ROOT/src/engine/mboxd.c" "${LIBUSB_LIBS[@]}" -lm
+clang -O2 -Wall $ARCHS $MINOS "${LIBUSB_CFLAGS[@]}" \
+    -o "$SUPPORT/mboxctl" "$ROOT/src/tools/mboxctl.c" "${LIBUSB_LIBS[@]}" -lm
 codesign --force --sign "$SIGN_ID" "$SUPPORT/mboxd" "$SUPPORT/mboxctl"
 install -m 755 "$PKG_DIR/uninstall.sh" "$SUPPORT/uninstall.sh"
 install -m 644 "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$SUPPORT/"
