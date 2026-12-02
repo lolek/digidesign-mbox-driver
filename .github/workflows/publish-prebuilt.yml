@@ -1,0 +1,38 @@
+name: Publish prebuilt installer
+
+# Publishes a release from an installer that was built on a Mac (scripts:
+# packaging/build_pkg.sh) and committed to the `prebuilt` branch as
+# MboxDriver-<version>.pkg. Useful when no GitHub-hosted macOS runner is
+# available; normally release.yml builds and publishes in one go.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 1.0.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: prebuilt
+          path: prebuilt
+      - name: Check installer
+        run: |
+          ls -l "prebuilt/MboxDriver-${{ inputs.version }}.pkg"
+          sha256sum "prebuilt/MboxDriver-${{ inputs.version }}.pkg"
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Mbox Driver ${{ inputs.version }}
+          files: prebuilt/MboxDriver-${{ inputs.version }}.pkg
+          body_path: CHANGELOG.md
+          fail_on_unmatched_files: true
