@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8">
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+         font-size: 13px; line-height: 1.45; margin: 16px; color: #222; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  ul { padding-left: 18px; } li { margin: 4px 0; }
+  .note { color: #666; font-size: 12px; margin-top: 12px; }
+  code { background: rgba(127,127,127,0.15); border-radius: 3px; padding: 0 3px; }
+  .warn { margin: 12px 0; padding: 9px 11px; border-radius: 6px;
+          background: rgba(255,159,10,0.12); border: 1px solid rgba(255,159,10,0.55); }
+  @media (prefers-color-scheme: dark) { body { color: #e8e8e8; } .note { color: #a0a0a0; } }
+</style></head>
+<body>
+  <h1>Mbox Driver</h1>
+  <p>This installs a driver for the original <b>Digidesign Mbox</b> (first generation,
+     2002&ndash;2005). Your Mbox appears in Audio MIDI Setup, your DAW and System
+     Settings as a <b>2-in / 2-out</b> audio device at 48&nbsp;kHz / 24-bit.</p>
+  <p class="warn"><b>Before you continue, quit apps that are playing audio or video.</b>
+     Installing restarts the macOS audio service, which briefly interrupts sound.</p>
+  <p>What gets installed:</p>
+  <ul>
+    <li>A Core Audio plug-in in <code>/Library/Audio/Plug-Ins/HAL</code></li>
+    <li>A small background engine that talks to the Mbox over USB, started automatically at login</li>
+    <li><b>Uninstall Mbox Driver</b> in Applications &rsaquo; Utilities</li>
+  </ul>
+  <p class="note">No kernel extension, no system extension, no &ldquo;Reduced Security&rdquo;
+     change. Not affiliated with or endorsed by Avid Technology.</p>
+</body>
+</html>

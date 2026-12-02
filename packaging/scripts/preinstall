@@ -1,0 +1,21 @@
+#!/bin/bash
+# preinstall - runs as root before the payload is placed.
+# Stop a running engine (from a previous version or a manual source install) so
+# the USB device is released and the binary can be replaced.
+set -u
+LABEL="cz.lolek.mboxd"
+
+consoleUser="$(/usr/bin/stat -f%Su /dev/console 2>/dev/null || true)"
+if [ -n "$consoleUser" ] && [ "$consoleUser" != "root" ] && [ "$consoleUser" != "loginwindow" ]; then
+    uid="$(/usr/bin/id -u "$consoleUser" 2>/dev/null || true)"
+    [ -n "$uid" ] && /bin/launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
+    # Remove a per-user agent left by an older manual install (install.sh from source).
+    home="$(/usr/bin/dscl . -read "/Users/$consoleUser" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}')"
+    if [ -n "$home" ]; then
+        /bin/rm -f "$home/Library/LaunchAgents/$LABEL.plist"
+        /bin/rm -rf "$home/Library/Application Support/MboxDriver"
+    fi
+fi
+/usr/bin/pkill -x mboxd 2>/dev/null || true
+/usr/bin/pkill -x mboxctl 2>/dev/null || true
+exit 0

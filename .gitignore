@@ -1,0 +1,5 @@
+build/
+dist/
+tests/drift_sim
+*.raw
+.DS_Store
