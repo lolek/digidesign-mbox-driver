@@ -1,0 +1,45 @@
+name: Build
+
+# On every push and pull request: run the engine simulation on Linux, and build
+# the macOS installer (.pkg). The .pkg is attached to the run as an artifact;
+# releases are published by release.yml when a version tag is pushed.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install libusb headers
+        run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0-dev
+      - name: Drift / buffering simulation
+        working-directory: tests
+        run: |
+          make drift_sim
+          ./drift_sim
+          CAPPM=40 ./drift_sim
+          CAPPM=-40 ./drift_sim
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build installer
+        run: |
+          bash packaging/build_pkg.sh
+          ls -lh dist
+          pkgutil --payload-files dist/*.pkg | head -40
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MboxDriver-pkg
+          path: dist/*.pkg
+          if-no-files-found: error
