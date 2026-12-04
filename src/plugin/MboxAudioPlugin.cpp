@@ -39,6 +39,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <atomic>
 
 /** @brief Fixed object IDs for the plugin's static object model. */
 enum : AudioObjectID {
@@ -46,7 +47,34 @@ enum : AudioObjectID {
     kObjectID_Device        = 2,                          /**< The Eleven Rack device object. */
     kObjectID_Stream_Output = 3,                          /**< The playback stream object. */
     kObjectID_Stream_Input  = 4,                          /**< The capture stream object. */
+    kObjectID_Volume_Output = 5,                          /**< Output master volume (software gain). */
+    kObjectID_Mute_Output   = 6,                          /**< Output master mute. */
 };
+
+/** @name Output volume / mute (software; the Mbox has no digital volume in hardware)
+ * The slider maps linearly in decibels from kVolumeMinDB to 0 dB; 0 % is silence.
+ * Values persist across reboots via the host's plug-in storage. @{ */
+static const Float32 kVolumeMinDB = -64.0f;
+static const Float32 kVolumeMaxDB = 0.0f;
+static std::atomic<Float32> sVolumeScalar{1.0f};   /**< 0..1 slider position. */
+static std::atomic<UInt32>  sMute{0};               /**< 1 = muted. */
+static Float32 sAppliedGain = 1.0f;                 /**< Gain at the end of the last IO cycle (IO thread only). */
+
+static Float32 Clamp01(Float32 v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
+static Float32 VolScalarToDB(Float32 s) { return kVolumeMinDB + Clamp01(s) * (kVolumeMaxDB - kVolumeMinDB); }
+static Float32 VolDBToScalar(Float32 db) {
+    if (db < kVolumeMinDB) db = kVolumeMinDB; else if (db > kVolumeMaxDB) db = kVolumeMaxDB;
+    return (db - kVolumeMinDB) / (kVolumeMaxDB - kVolumeMinDB);
+}
+/** Linear gain for the current volume + mute state. */
+static Float32 VolTargetGain() {
+    if (sMute.load(std::memory_order_relaxed)) return 0.f;
+    Float32 s = sVolumeScalar.load(std::memory_order_relaxed);
+    if (s <= 0.f) return 0.f;
+    if (s >= 1.f) return 1.f;
+    return powf(10.f, VolScalarToDB(s) / 20.f);
+}
+/** @} */
 
 /** @name Device identity and format constants @{ */
 #define kDeviceUID      "cz.lolek.mbox1.device" /**< Persistent device UID. */
@@ -158,14 +186,17 @@ static OSStatus MBP_EndIOOperation(AudioServerPlugInDriverRef, AudioObjectID, UI
  * @name Property routers
  * The @c AudioServerPlugInDriverInterface has a single set of five property
  * functions; these routers dispatch by object ID to the per-object handlers
- * (plugin / device / stream). Control objects are not instantiated, so the
- * @c MBP_Control_* handlers remain unused.
+ * (plugin / device / stream / control).
  * @{
  */
 
 /** @brief True if @p o is one of the stream objects. */
 static bool MBP_IsStream(AudioObjectID o) {
     return o == kObjectID_Stream_Input || o == kObjectID_Stream_Output;
+}
+/** @brief True if @p o is one of the control objects (output volume / mute). */
+static bool MBP_IsControl(AudioObjectID o) {
+    return o == kObjectID_Volume_Output || o == kObjectID_Mute_Output;
 }
 
 /** @brief Route @c HasProperty to the handler for object @p o. */
@@ -174,6 +205,7 @@ static Boolean MBP_HasPropertyRouter(AudioServerPlugInDriverRef d, AudioObjectID
     if (o == kObjectID_PlugIn) return MBP_HasProperty(d, o, c, a);
     if (o == kObjectID_Device) return MBP_Device_HasProperty(d, o, c, a);
     if (MBP_IsStream(o))       return MBP_Stream_HasProperty(d, o, c, a);
+    if (MBP_IsControl(o))      return MBP_Control_HasProperty(d, o, c, a);
     return false;
 }
 /** @brief Route @c IsPropertySettable to the handler for object @p o. */
@@ -182,6 +214,7 @@ static OSStatus MBP_IsPropertySettableRouter(AudioServerPlugInDriverRef d, Audio
     if (o == kObjectID_PlugIn) return MBP_IsPropertySettable(d, o, c, a, out);
     if (o == kObjectID_Device) return MBP_Device_IsPropertySettable(d, o, c, a, out);
     if (MBP_IsStream(o))       return MBP_Stream_IsPropertySettable(d, o, c, a, out);
+    if (MBP_IsControl(o))      return MBP_Control_IsPropertySettable(d, o, c, a, out);
     return kAudioHardwareBadObjectError;
 }
 /** @brief Route @c GetPropertyDataSize to the handler for object @p o. */
@@ -191,6 +224,7 @@ static OSStatus MBP_GetPropertyDataSizeRouter(AudioServerPlugInDriverRef d, Audi
     if (o == kObjectID_PlugIn) return MBP_GetPropertyDataSize(d, o, c, a, qs, q, outSize);
     if (o == kObjectID_Device) return MBP_Device_GetPropertyDataSize(d, o, c, a, qs, q, outSize);
     if (MBP_IsStream(o))       return MBP_Stream_GetPropertyDataSize(d, o, c, a, qs, q, outSize);
+    if (MBP_IsControl(o))      return MBP_Control_GetPropertyDataSize(d, o, c, a, qs, q, outSize);
     return kAudioHardwareBadObjectError;
 }
 /** @brief Route @c GetPropertyData to the handler for object @p o. */
@@ -201,6 +235,7 @@ static OSStatus MBP_GetPropertyDataRouter(AudioServerPlugInDriverRef d, AudioObj
     if (o == kObjectID_PlugIn) return MBP_GetPropertyData(d, o, c, a, qs, q, inSize, ioSize, out);
     if (o == kObjectID_Device) return MBP_Device_GetPropertyData(d, o, c, a, qs, q, inSize, ioSize, out);
     if (MBP_IsStream(o))       return MBP_Stream_GetPropertyData(d, o, c, a, qs, q, inSize, ioSize, out);
+    if (MBP_IsControl(o))      return MBP_Control_GetPropertyData(d, o, c, a, qs, q, inSize, ioSize, out);
     return kAudioHardwareBadObjectError;
 }
 /** @brief Route @c SetPropertyData to the handler for object @p o. */
@@ -210,6 +245,7 @@ static OSStatus MBP_SetPropertyDataRouter(AudioServerPlugInDriverRef d, AudioObj
     if (o == kObjectID_PlugIn) return MBP_SetPropertyData(d, o, c, a, qs, q, size, data);
     if (o == kObjectID_Device) return MBP_Device_SetPropertyData(d, o, c, a, qs, q, size, data);
     if (MBP_IsStream(o))       return MBP_Stream_SetPropertyData(d, o, c, a, qs, q, size, data);
+    if (MBP_IsControl(o))      return MBP_Control_SetPropertyData(d, o, c, a, qs, q, size, data);
     return kAudioHardwareBadObjectError;
 }
 /** @} */
@@ -355,6 +391,7 @@ static OSStatus MBP_Initialize(AudioServerPlugInDriverRef inDriver,
     sHost = inHost;
 
     RecomputeHostTicksPerFrame();
+    ControlsLoad();
     // No buffers to pre-allocate: audio flows through the shared ring, attached
     // lazily on StartIO. The device object model is static (see the property
     // handlers), so there is nothing to announce to the host here.
@@ -662,8 +699,12 @@ static OSStatus MBP_Device_GetPropertyDataSize(AudioServerPlugInDriverRef,
     case kAudioDevicePropertyModelUID:
     case kAudioObjectPropertyElementName:
         *outDataSize = sizeof(CFStringRef); break;
-    case kAudioObjectPropertyOwnedObjects:
-        *outDataSize = 2 * sizeof(AudioObjectID); break;  // 2 streams
+    case kAudioObjectPropertyOwnedObjects: {
+        UInt32 n = (inAddress->mScope == kAudioObjectPropertyScopeInput)  ? 1 :   // input stream
+                   (inAddress->mScope == kAudioObjectPropertyScopeOutput) ? 3 :   // output stream + 2 controls
+                                                                            4;    // everything
+        *outDataSize = n * sizeof(AudioObjectID); break;
+    }
     case kAudioDevicePropertyRelatedDevices:
         *outDataSize = sizeof(AudioObjectID); break;
     case kAudioDevicePropertyStreams: {
@@ -672,7 +713,7 @@ static OSStatus MBP_Device_GetPropertyDataSize(AudioServerPlugInDriverRef,
         *outDataSize = n * sizeof(AudioObjectID); break;
     }
     case kAudioObjectPropertyControlList:
-        *outDataSize = 0; break;
+        *outDataSize = 2 * sizeof(AudioObjectID); break;
     case kAudioDevicePropertyNominalSampleRate:
         *outDataSize = sizeof(Float64); break;
     case kAudioDevicePropertyAvailableNominalSampleRates:
@@ -810,15 +851,26 @@ static OSStatus MBP_Device_GetPropertyData(AudioServerPlugInDriverRef,
         break;
     }
     case kAudioObjectPropertyOwnedObjects: {
-        AudioObjectID* ids = static_cast<AudioObjectID*>(outData);
-        ids[0] = kObjectID_Stream_Output;
-        ids[1] = kObjectID_Stream_Input;
-        *ioDataSize = 2 * sizeof(AudioObjectID);
+        AudioObjectID all[4] = { kObjectID_Stream_Output, kObjectID_Stream_Input,
+                                 kObjectID_Volume_Output, kObjectID_Mute_Output };
+        AudioObjectID out[3] = { kObjectID_Stream_Output, kObjectID_Volume_Output, kObjectID_Mute_Output };
+        AudioObjectID in[1]  = { kObjectID_Stream_Input };
+        const AudioObjectID* src = all; UInt32 n = 4;
+        if (inAddress->mScope == kAudioObjectPropertyScopeOutput) { src = out; n = 3; }
+        else if (inAddress->mScope == kAudioObjectPropertyScopeInput) { src = in; n = 1; }
+        UInt32 fit = *ioDataSize / sizeof(AudioObjectID);
+        if (fit < n) n = fit;
+        memcpy(outData, src, n * sizeof(AudioObjectID));
+        *ioDataSize = n * sizeof(AudioObjectID);
         break;
     }
-    case kAudioObjectPropertyControlList:
-        *ioDataSize = 0;
+    case kAudioObjectPropertyControlList: {
+        AudioObjectID ids[2] = { kObjectID_Volume_Output, kObjectID_Mute_Output };
+        UInt32 n = *ioDataSize / sizeof(AudioObjectID); if (n > 2) n = 2;
+        memcpy(outData, ids, n * sizeof(AudioObjectID));
+        *ioDataSize = n * sizeof(AudioObjectID);
         break;
+    }
     case kAudioDevicePropertyIsHidden:
         *static_cast<UInt32*>(outData) = 0;
         *ioDataSize = sizeof(UInt32);
@@ -1179,39 +1231,236 @@ static OSStatus MBP_Stream_SetPropertyData(AudioServerPlugInDriverRef,
 
 /**
  * @name Control-object properties
- * Stubs — the device exposes no control objects (volume/mute/etc.). Present so the
- * routers can compile; all return "no such object".
+ * Output master volume (kAudioVolumeControlClassID) and mute
+ * (kAudioMuteControlClassID). Both are software controls applied in
+ * MBP_DoIOOperation; their values persist in the host's plug-in storage.
  * @{
  */
 
-/** @brief Control @c HasProperty stub (no controls). */
-static Boolean  MBP_Control_HasProperty(AudioServerPlugInDriverRef, AudioObjectID,
-                                         pid_t, const AudioObjectPropertyAddress*)
-{ return false; }
+static void ControlsSave()
+{
+    if (!sHost) return;
+    Float32 v = sVolumeScalar.load();
+    SInt32 m = (SInt32)sMute.load();
+    CFNumberRef nv = CFNumberCreate(kCFAllocatorDefault, kCFNumberFloat32Type, &v);
+    CFNumberRef nm = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &m);
+    if (nv) { sHost->WriteToStorage(sHost, CFSTR("output volume"), nv); CFRelease(nv); }
+    if (nm) { sHost->WriteToStorage(sHost, CFSTR("output mute"), nm); CFRelease(nm); }
+}
 
-/** @brief Control @c IsPropertySettable stub (no controls). */
-static OSStatus MBP_Control_IsPropertySettable(AudioServerPlugInDriverRef, AudioObjectID,
-                                                pid_t, const AudioObjectPropertyAddress*,
-                                                Boolean* outIsSettable)
-{ *outIsSettable = false; return kAudioHardwareBadObjectError; }
+static void ControlsLoad()
+{
+    if (!sHost) return;
+    CFPropertyListRef v = nullptr;
+    if (sHost->CopyFromStorage(sHost, CFSTR("output volume"), &v) == 0 && v) {
+        Float32 f;
+        if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberFloat32Type, &f))
+            sVolumeScalar.store(Clamp01(f));
+        CFRelease(v);
+    }
+    v = nullptr;
+    if (sHost->CopyFromStorage(sHost, CFSTR("output mute"), &v) == 0 && v) {
+        SInt32 m;
+        if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberSInt32Type, &m))
+            sMute.store(m ? 1u : 0u);
+        CFRelease(v);
+    }
+    sAppliedGain = VolTargetGain();
+}
 
-/** @brief Control @c GetPropertyDataSize stub (no controls). */
-static OSStatus MBP_Control_GetPropertyDataSize(AudioServerPlugInDriverRef, AudioObjectID,
-                                                 pid_t, const AudioObjectPropertyAddress*,
-                                                 UInt32, const void*, UInt32* outDataSize)
-{ *outDataSize = 0; return kAudioHardwareBadObjectError; }
+/** @brief Which properties each control object implements. */
+static Boolean MBP_Control_HasProperty(AudioServerPlugInDriverRef, AudioObjectID inObjectID,
+                                       pid_t, const AudioObjectPropertyAddress* inAddress)
+{
+    switch (inAddress->mSelector) {
+    case kAudioObjectPropertyBaseClass:
+    case kAudioObjectPropertyClass:
+    case kAudioObjectPropertyOwner:
+    case kAudioObjectPropertyOwnedObjects:
+    case kAudioObjectPropertyName:
+    case kAudioControlPropertyScope:
+    case kAudioControlPropertyElement:
+        return true;
+    case kAudioLevelControlPropertyScalarValue:
+    case kAudioLevelControlPropertyDecibelValue:
+    case kAudioLevelControlPropertyDecibelRange:
+    case kAudioLevelControlPropertyConvertScalarToDecibels:
+    case kAudioLevelControlPropertyConvertDecibelsToScalar:
+        return inObjectID == kObjectID_Volume_Output;
+    case kAudioBooleanControlPropertyValue:
+        return inObjectID == kObjectID_Mute_Output;
+    default:
+        return false;
+    }
+}
 
-/** @brief Control @c GetPropertyData stub (no controls). */
-static OSStatus MBP_Control_GetPropertyData(AudioServerPlugInDriverRef, AudioObjectID,
-                                             pid_t, const AudioObjectPropertyAddress*,
-                                             UInt32, const void*, UInt32, UInt32* ioDataSize, void*)
-{ *ioDataSize = 0; return kAudioHardwareBadObjectError; }
+/** @brief Volume scalar/dB and the mute value are settable. */
+static OSStatus MBP_Control_IsPropertySettable(AudioServerPlugInDriverRef, AudioObjectID inObjectID,
+                                               pid_t, const AudioObjectPropertyAddress* inAddress,
+                                               Boolean* outIsSettable)
+{
+    switch (inAddress->mSelector) {
+    case kAudioLevelControlPropertyScalarValue:
+    case kAudioLevelControlPropertyDecibelValue:
+        *outIsSettable = (inObjectID == kObjectID_Volume_Output); break;
+    case kAudioBooleanControlPropertyValue:
+        *outIsSettable = (inObjectID == kObjectID_Mute_Output); break;
+    default:
+        *outIsSettable = false; break;
+    }
+    return kAudioHardwareNoError;
+}
 
-/** @brief Control @c SetPropertyData stub (no controls). @} */
-static OSStatus MBP_Control_SetPropertyData(AudioServerPlugInDriverRef, AudioObjectID,
-                                             pid_t, const AudioObjectPropertyAddress*,
-                                             UInt32, const void*, UInt32, const void*)
-{ return kAudioHardwareBadObjectError; }
+/** @brief Byte size of a control property's value. */
+static OSStatus MBP_Control_GetPropertyDataSize(AudioServerPlugInDriverRef, AudioObjectID inObjectID,
+                                                pid_t, const AudioObjectPropertyAddress* inAddress,
+                                                UInt32, const void*, UInt32* outDataSize)
+{
+    switch (inAddress->mSelector) {
+    case kAudioObjectPropertyBaseClass:
+    case kAudioObjectPropertyClass:
+    case kAudioObjectPropertyOwner:
+    case kAudioControlPropertyScope:
+    case kAudioControlPropertyElement:
+        *outDataSize = sizeof(UInt32); break;
+    case kAudioObjectPropertyOwnedObjects:
+        *outDataSize = 0; break;
+    case kAudioObjectPropertyName:
+        *outDataSize = sizeof(CFStringRef); break;
+    case kAudioLevelControlPropertyScalarValue:
+    case kAudioLevelControlPropertyDecibelValue:
+    case kAudioLevelControlPropertyConvertScalarToDecibels:
+    case kAudioLevelControlPropertyConvertDecibelsToScalar:
+        if (inObjectID != kObjectID_Volume_Output) return kAudioHardwareUnknownPropertyError;
+        *outDataSize = sizeof(Float32); break;
+    case kAudioLevelControlPropertyDecibelRange:
+        if (inObjectID != kObjectID_Volume_Output) return kAudioHardwareUnknownPropertyError;
+        *outDataSize = sizeof(AudioValueRange); break;
+    case kAudioBooleanControlPropertyValue:
+        if (inObjectID != kObjectID_Mute_Output) return kAudioHardwareUnknownPropertyError;
+        *outDataSize = sizeof(UInt32); break;
+    default:
+        return kAudioHardwareUnknownPropertyError;
+    }
+    return kAudioHardwareNoError;
+}
+
+/** @brief Read a control property. */
+static OSStatus MBP_Control_GetPropertyData(AudioServerPlugInDriverRef, AudioObjectID inObjectID,
+                                            pid_t, const AudioObjectPropertyAddress* inAddress,
+                                            UInt32, const void*, UInt32 inDataSize,
+                                            UInt32* ioDataSize, void* outData)
+{
+    const bool vol = (inObjectID == kObjectID_Volume_Output);
+    switch (inAddress->mSelector) {
+    case kAudioObjectPropertyBaseClass:
+        if (inDataSize < sizeof(AudioClassID)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<AudioClassID*>(outData) = vol ? kAudioLevelControlClassID : kAudioBooleanControlClassID;
+        *ioDataSize = sizeof(AudioClassID); break;
+    case kAudioObjectPropertyClass:
+        if (inDataSize < sizeof(AudioClassID)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<AudioClassID*>(outData) = vol ? kAudioVolumeControlClassID : kAudioMuteControlClassID;
+        *ioDataSize = sizeof(AudioClassID); break;
+    case kAudioObjectPropertyOwner:
+        if (inDataSize < sizeof(AudioObjectID)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<AudioObjectID*>(outData) = kObjectID_Device;
+        *ioDataSize = sizeof(AudioObjectID); break;
+    case kAudioObjectPropertyOwnedObjects:
+        *ioDataSize = 0; break;
+    case kAudioObjectPropertyName:
+        if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<CFStringRef*>(outData) = vol ? CFSTR("Output Volume") : CFSTR("Output Mute");
+        *ioDataSize = sizeof(CFStringRef); break;
+    case kAudioControlPropertyScope:
+        if (inDataSize < sizeof(AudioObjectPropertyScope)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<AudioObjectPropertyScope*>(outData) = kAudioObjectPropertyScopeOutput;
+        *ioDataSize = sizeof(AudioObjectPropertyScope); break;
+    case kAudioControlPropertyElement:
+        if (inDataSize < sizeof(AudioObjectPropertyElement)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<AudioObjectPropertyElement*>(outData) = kAudioObjectPropertyElementMain;
+        *ioDataSize = sizeof(AudioObjectPropertyElement); break;
+    case kAudioLevelControlPropertyScalarValue:
+        if (!vol) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<Float32*>(outData) = sVolumeScalar.load();
+        *ioDataSize = sizeof(Float32); break;
+    case kAudioLevelControlPropertyDecibelValue:
+        if (!vol) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<Float32*>(outData) = VolScalarToDB(sVolumeScalar.load());
+        *ioDataSize = sizeof(Float32); break;
+    case kAudioLevelControlPropertyDecibelRange: {
+        if (!vol) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(AudioValueRange)) return kAudioHardwareBadPropertySizeError;
+        AudioValueRange* r = static_cast<AudioValueRange*>(outData);
+        r->mMinimum = kVolumeMinDB; r->mMaximum = kVolumeMaxDB;
+        *ioDataSize = sizeof(AudioValueRange); break;
+    }
+    case kAudioLevelControlPropertyConvertScalarToDecibels:
+        // In/out: the caller passes the scalar in outData and gets decibels back.
+        if (!vol) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<Float32*>(outData) = VolScalarToDB(*static_cast<Float32*>(outData));
+        *ioDataSize = sizeof(Float32); break;
+    case kAudioLevelControlPropertyConvertDecibelsToScalar:
+        if (!vol) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<Float32*>(outData) = VolDBToScalar(*static_cast<Float32*>(outData));
+        *ioDataSize = sizeof(Float32); break;
+    case kAudioBooleanControlPropertyValue:
+        if (vol) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(UInt32)) return kAudioHardwareBadPropertySizeError;
+        *static_cast<UInt32*>(outData) = sMute.load();
+        *ioDataSize = sizeof(UInt32); break;
+    default:
+        return kAudioHardwareUnknownPropertyError;
+    }
+    return kAudioHardwareNoError;
+}
+
+/** @brief Change volume or mute, persist it, and tell the HAL what changed. @} */
+static OSStatus MBP_Control_SetPropertyData(AudioServerPlugInDriverRef, AudioObjectID inObjectID,
+                                            pid_t, const AudioObjectPropertyAddress* inAddress,
+                                            UInt32, const void*, UInt32 inDataSize, const void* inData)
+{
+    AudioObjectPropertyAddress changed[2];
+    UInt32 nChanged = 0;
+    switch (inAddress->mSelector) {
+    case kAudioLevelControlPropertyScalarValue:
+    case kAudioLevelControlPropertyDecibelValue: {
+        if (inObjectID != kObjectID_Volume_Output) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        Float32 v = *static_cast<const Float32*>(inData);
+        Float32 scalar = (inAddress->mSelector == kAudioLevelControlPropertyScalarValue)
+                         ? Clamp01(v) : VolDBToScalar(v);
+        if (scalar != sVolumeScalar.load()) {
+            sVolumeScalar.store(scalar);
+            changed[0] = { kAudioLevelControlPropertyScalarValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+            changed[1] = { kAudioLevelControlPropertyDecibelValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+            nChanged = 2;
+        }
+        break;
+    }
+    case kAudioBooleanControlPropertyValue: {
+        if (inObjectID != kObjectID_Mute_Output) return kAudioHardwareUnknownPropertyError;
+        if (inDataSize < sizeof(UInt32)) return kAudioHardwareBadPropertySizeError;
+        UInt32 m = *static_cast<const UInt32*>(inData) ? 1u : 0u;
+        if (m != sMute.load()) {
+            sMute.store(m);
+            changed[0] = { kAudioBooleanControlPropertyValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+            nChanged = 1;
+        }
+        break;
+    }
+    default:
+        return kAudioHardwareUnknownPropertyError;
+    }
+    if (nChanged) {
+        ControlsSave();
+        if (sHost) sHost->PropertiesChanged(sHost, inObjectID, nChanged, changed);
+    }
+    return kAudioHardwareNoError;
+}
 
 /**
  * @name IO operations
@@ -1384,6 +1633,19 @@ static OSStatus MBP_DoIOOperation(AudioServerPlugInDriverRef,
         // at this cycle's absolute output sample time. Per-client WriteMix calls
         // thus land at their correct positions instead of being appended in call
         // order (which scrambled interleaved clients — the multi-client bug).
+        // Software output volume/mute, ramped across the buffer so slider moves
+        // never click. At 100 % with no mute the samples pass through untouched.
+        Float32 target = VolTargetGain();
+        if (target != 1.f || sAppliedGain != 1.f) {
+            float* buf = static_cast<float*>(ioMainBuffer);
+            const Float32 start = sAppliedGain;
+            const Float32 step = (inIOBufferFrameSize > 0) ? (target - start) / (Float32)inIOBufferFrameSize : 0.f;
+            for (UInt32 f = 0; f < inIOBufferFrameSize; f++) {
+                const Float32 g = start + step * (Float32)(f + 1);
+                for (UInt32 c = 0; c < numCh; c++) buf[f * numCh + c] *= g;
+            }
+            sAppliedGain = target;
+        }
         if (sRing && numCh == MB_OUT_CH && inIOCycleInfo)
             mb_out_write_at(sRing, (uint64_t)inIOCycleInfo->mOutputTime.mSampleTime,
                             static_cast<const float*>(ioMainBuffer), inIOBufferFrameSize);

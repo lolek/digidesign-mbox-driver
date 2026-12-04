@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-VERSION="${MBOX_VERSION:-1.0.0}"
+VERSION="${MBOX_VERSION:-1.1.0}"
 SIGN_ID="${SIGN_ID:--}"
 PKG_SIGN_ID="${PKG_SIGN_ID:-}"
 IDENTIFIER="cz.lolek.mboxdriver.pkg"
