@@ -1,3 +1,11 @@
+## Mbox Driver 1.1.0
+
+- **macOS volume control works.** The Mbox now has an output volume and mute, so the volume
+  slider in Control Center, System Settings › Sound, the keyboard volume keys and Audio MIDI
+  Setup all drive it. The level is applied in software (−64 dB…0 dB, 0 % = silence), ramped
+  per buffer so moving the slider never clicks, and remembered across restarts.
+- At 100 % volume the signal passes through bit-for-bit unchanged.
+
 ## Mbox Driver 1.0.0
 
 First release: the original Digidesign Mbox (1st generation) as a Core Audio device on
