@@ -137,6 +137,8 @@ static ULONG    MBP_Release(void*);
 
 // Plugin lifecycle
 static OSStatus MBP_Initialize(AudioServerPlugInDriverRef, AudioServerPlugInHostRef);
+static void ControlsLoad();
+static void ControlsSave();
 static OSStatus MBP_CreateDevice(AudioServerPlugInDriverRef, CFDictionaryRef, const AudioServerPlugInClientInfo*, AudioObjectID*);
 static OSStatus MBP_DestroyDevice(AudioServerPlugInDriverRef, AudioObjectID);
 static OSStatus MBP_AddDeviceClient(AudioServerPlugInDriverRef, AudioObjectID, const AudioServerPlugInClientInfo*);
