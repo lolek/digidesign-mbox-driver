@@ -53,6 +53,10 @@ Everything on the front panel is analog and works as it always did:
 - **Mix** knob: blends what you hear between *input* (zero-latency direct monitoring, no
   computer involved) and *playback* (audio from the Mac). Use it instead of software
   monitoring while recording.
+- **Volume:** the volume slider in Control Center and System Settings › Sound, the keyboard
+  volume keys and mute all work with the Mbox (since 1.1.0). The level is applied in software
+  and remembered across restarts; at 100 % the signal is untouched. The front-panel knobs
+  still set the analog levels as before.
 - **Inserts** must be left empty unless you use a TRS insert cable - anything plugged in
   breaks the signal path.
 
