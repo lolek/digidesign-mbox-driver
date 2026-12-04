@@ -44,6 +44,10 @@ Ovladač se spouští automaticky po každém přihlášení a Mbox můžeš kdy
 - **48V** (phantom) jen pro kondenzátorové mikrofony.
 - **Kytara / baskytara:** jack, *Source* **inst**. Klávesy, mixpult: **line**.
 - **Mix**: poměr mezi *input* (přímý odposlech bez zpoždění, mimo počítač) a *playback* (zvuk z Macu).
+- **Hlasitost:** posuvník hlasitosti v Ovládacím centru a v Nastavení › Zvuk, klávesy hlasitosti
+  i ztlumení s Mboxem fungují (od verze 1.1.0). Úroveň se nastavuje softwarově a pamatuje se
+  i po restartu; na 100 % zůstane signál beze změny. Knoflíky na předním panelu dál řídí
+  analogové úrovně jako dřív.
 - **Inserts** nech prázdné, pokud nepoužíváš insertový kabel – cokoli zapojeného přeruší signál.
 
 ## Odinstalace
