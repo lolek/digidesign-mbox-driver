@@ -40,3 +40,5 @@ jobs:
           files: prebuilt/MboxDriver-${{ inputs.version }}.pkg
           body_path: notes.md
           fail_on_unmatched_files: true
+      - name: Remove the temporary prebuilt branch
+        run: git push origin --delete prebuilt
