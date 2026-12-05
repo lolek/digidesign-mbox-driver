@@ -1,27 +1,52 @@
 # Ovladač Digidesign Mbox pro moderní macOS
 
-**Původní Digidesign Mbox (2002) znovu funkční na Macích s Apple Silicon a aktuálním macOS.**
-Zdarma, open source, bez rozšíření jádra a bez zásahů do zabezpečení – stačí poklepat na instalátor.
+**Tvůj starý Digidesign Mbox zase funguje – na Macích s Apple Silicon i v nejnovějším macOS.**
+Zdarma a open source. Stáhni, poklepej, připoj, hraj.
 
 <p align="center">
   <img src="docs/images/mbox-front-back.jpg" width="640" alt="Digidesign Mbox zepředu a zezadu">
 </p>
 
-**Web:** [help.lolek.cz](https://help.lolek.cz) · [English ↑](README.md)
+**Web:** [help.lolek.cz](https://help.lolek.cz) · **[Stáhnout poslední verzi](../../releases/latest)** · [English ↑](README.md)
 
 ---
 
-Mbox se po instalaci objeví v **Nastavení systému › Zvuk**, v **Nastavení audio MIDI** a v každé
-zvukové aplikaci (Logic Pro, Ableton Live, Audacity, Adobe Audition, GarageBand, prohlížeč…).
+První Digidesign Mbox (2002) na Macu přestal fungovat už před mnoha lety. Tento ovladač ho vrací
+do hry: po instalaci se Mbox chová jako každá jiná zvuková karta – najdeš ho v
+**Nastavení systému › Zvuk**, v Nastavení audio MIDI a v každé zvukové aplikaci (Logic Pro,
+GarageBand, Ableton Live, Audacity, Adobe Audition, Hudba, prohlížeč…).
+
+## Co umí
+
+- 🎙 **Nahrávání i přehrávání** – 2 vstupy a 2 výstupy v kvalitě 24 bit / 48 kHz.
+- 🔊 **Hlasitost z Macu** – funguje posuvník hlasitosti, klávesy hlasitosti i ztlumení.
+- ✨ **Čistý zvuk** – bez lupání a výpadků, i po hodinách přehrávání.
+- 🔌 **Prostě funguje** – spouští se sám, zvládne odpojení, uspání i probuzení Macu.
+- 🍏 **Každý moderní Mac** – Apple Silicon i Intel, macOS 12 Monterey a novější.
+- 🛡 **Bezpečný** – žádná rozšíření jádra, žádné zásahy do zabezpečení Macu.
 
 | | |
 |---|---|
-| **Podporované zařízení** | Digidesign **Mbox 1. generace** (stříbrnošedý, USB 1.1, USB ID `0dba:1000`) |
-| **Nepodporováno** | Mbox 2, Mbox 2 Pro/Mini/Micro, Mbox 3. generace (jiný hardware) |
-| **Kanály** | 2 vstupy, 2 výstupy |
-| **Formát** | 24 bit, **48 kHz** (jiné vzorkování hardware neumí) |
-| **macOS** | 12 Monterey a novější – Apple Silicon i Intel |
+| **Funguje s** | Digidesign **Mbox 1. generace** (stříbrnošedý, USB 1.1) |
+| **Nefunguje s** | Mbox 2, Mbox 2 Pro/Mini/Micro, Mbox 3. generace (jiný hardware) |
 | **Vyzkoušeno na** | Mac mini M2 Pro, macOS 27.2.1 |
+
+## Co je nového
+
+**1.2.0** – prosinec 2026
+- Čisté uspání a probuzení: před spánkem Macu ovladač Mbox uvolní, po probuzení se k němu sám
+  znovu připojí.
+- Opravena drobnost, která se na pozadí hromadila, když nic nehrálo.
+
+**1.1.0** – prosinec 2026
+- Posuvník hlasitosti, klávesy hlasitosti a ztlumení teď ovládají Mbox (dřív byl posuvník
+  zašedlý). Nastavená hlasitost vydrží i restart.
+
+**1.0.0** – prosinec 2026
+- První verze: Mbox funguje na moderních Macích – nahrávání, přehrávání i obojí najednou,
+  v každé aplikaci, s jednoduchým instalátorem.
+
+Všechny verze ke stažení jsou na stránce [Releases](../../releases).
 
 ## Instalace (bez Terminálu)
 
@@ -29,12 +54,11 @@ zvukové aplikaci (Logic Pro, Ableton Live, Audacity, Adobe Audition, GarageBand
 2. Poklepej na něj. Instalátor není podepsaný placeným certifikátem Apple, takže ho macOS
    napoprvé zastaví: otevři **Nastavení systému › Soukromí a zabezpečení**, sjeď dolů a klikni
    na **Přesto otevřít** u hlášky o `MboxDriver…pkg`.
-3. Projdi instalátor. Jednou se zeptá na heslo správce a restartuje zvukovou službu macOS
-   (zvuk na vteřinu vypadne).
+3. Projdi instalátor. Jednou se zeptá na heslo, zvuk Macu na vteřinu vypadne.
 4. Připoj Mbox – rozsvítí se kontrolka **USB**.
 5. Vyber **Mbox** v Nastavení systému › Zvuk nebo v aplikaci a nastav aplikaci na **48 kHz**.
 
-Ovladač se spouští automaticky po každém přihlášení a Mbox můžeš kdykoli odpojit a znovu připojit.
+Aktualizace na novější verzi probíhá stejně – stačí nainstalovat nový balíček.
 
 ## Používání
 
@@ -44,23 +68,13 @@ Ovladač se spouští automaticky po každém přihlášení a Mbox můžeš kdy
 - **48V** (phantom) jen pro kondenzátorové mikrofony.
 - **Kytara / baskytara:** jack, *Source* **inst**. Klávesy, mixpult: **line**.
 - **Mix**: poměr mezi *input* (přímý odposlech bez zpoždění, mimo počítač) a *playback* (zvuk z Macu).
-- **Hlasitost:** posuvník hlasitosti v Ovládacím centru a v Nastavení › Zvuk, klávesy hlasitosti
-  i ztlumení s Mboxem fungují (od verze 1.1.0). Úroveň se nastavuje softwarově a pamatuje se
-  i po restartu; na 100 % zůstane signál beze změny. Knoflíky na předním panelu dál řídí
-  analogové úrovně jako dřív.
+- **Hlasitost:** posuvník hlasitosti, klávesy hlasitosti i ztlumení na Macu s Mboxem fungují.
+  Knoflíky na předním panelu fungují jako dřív.
 - **Inserts** nech prázdné, pokud nepoužíváš insertový kabel – cokoli zapojeného přeruší signál.
 
 ## Odinstalace
 
 **Aplikace › Utility › Uninstall Mbox Driver** a potvrdit.
-
-## Jak to funguje
-
-Doplněk Core Audio (`Mbox.driver`) zveřejní Mbox jako běžné zvukové zařízení a se službou na
-pozadí (`mboxd`) si vyměňuje zvuk přes sdílenou paměť. `mboxd` obsluhuje USB (libusb), běží
-s realtime prioritou a přesně dorovnává rozdíl mezi krystalem Mboxu a hodinami Macu
-kvalitním převzorkováním (64bodový sinc), takže nevznikají lupnutí ani výpadky. Podrobnosti,
-výsledky simulací a návod na sestavení ze zdrojových kódů jsou v [anglickém README](README.md).
 
 ## Problémy
 
@@ -68,6 +82,17 @@ výsledky simulací a návod na sestavení ze zdrojových kódů jsou v [anglick
   a log `~/Library/Logs/mboxd.log` (má tam být `Mbox connected, streaming…`).
 - **Ticho z mikrofonu:** kabel XLR, *Source: mic*, vytočit *Gain*.
 - **Lupání:** založ prosím issue a přilož `~/Library/Logs/mboxd.log`.
+
+<details>
+<summary><b>Pro vývojáře: jak to funguje</b></summary>
+
+Doplněk Core Audio (`Mbox.driver`) zveřejní Mbox jako běžné zvukové zařízení a se službou na
+pozadí (`mboxd`) si vyměňuje zvuk přes sdílenou paměť. `mboxd` obsluhuje USB (libusb), běží
+s realtime prioritou a přesně dorovnává rozdíl mezi krystalem Mboxu a hodinami Macu
+kvalitním převzorkováním (64bodový sinc), takže nevznikají lupnutí ani výpadky. Podrobnosti,
+výsledky simulací a návod na sestavení ze zdrojových kódů jsou v [anglickém README](README.md).
+
+</details>
 
 ## Licence
 

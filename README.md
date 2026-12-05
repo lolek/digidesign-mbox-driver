@@ -1,45 +1,65 @@
 # Digidesign Mbox driver for modern macOS
 
-**Bring the original Digidesign Mbox (2002) back to life on Apple Silicon and current macOS.**
-Free, open source, no kernel extensions, no security changes - just a double-click installer.
+**Your old Digidesign Mbox works again - on Apple Silicon and the latest macOS.**
+Free and open source. Just download, double-click, plug in, play.
 
 <p align="center">
   <img src="docs/images/mbox-front-back.jpg" width="640" alt="Digidesign Mbox, front and back">
 </p>
 
-**Website:** [help.lolek.cz](https://help.lolek.cz) · [Česky ↓](README.cs.md)
+**Website:** [help.lolek.cz](https://help.lolek.cz) · **[Download the latest version](../../releases/latest)** · [Česky ↓](README.cs.md)
 
 ---
 
-Digidesign's first USB interface was the gateway to Pro Tools LE for a whole generation of
-home studios. Official support ended in the Mac OS X 10.4/10.5 era, and on every Mac since
-the hardware has been a paperweight. This project gives it a new driver: the Mbox shows up in
-**System Settings › Sound**, **Audio MIDI Setup** and any audio app - Logic Pro, Ableton Live,
-Audacity, Adobe Audition, GarageBand, Reaper, your browser, Music.
+The first Digidesign Mbox (2002) stopped working on Macs many years ago. This driver brings it
+back: after installing it, the Mbox shows up like any other sound card - in
+**System Settings › Sound**, in Audio MIDI Setup and in every audio app (Logic Pro, GarageBand,
+Ableton Live, Audacity, Adobe Audition, Reaper, Music, your browser…).
+
+## What you get
+
+- 🎙 **Record and play back** - 2 inputs and 2 outputs in 24-bit / 48 kHz quality.
+- 🔊 **Volume from the Mac** - the volume slider, the volume keys and mute work.
+- ✨ **Clean sound** - no clicks or dropouts, even after hours of playback.
+- 🔌 **Just works** - starts automatically, survives unplugging, sleep and wake.
+- 🍏 **Every modern Mac** - Apple Silicon and Intel, macOS 12 Monterey or later.
+- 🛡 **Safe** - no kernel extensions, no changes to your Mac's security settings.
 
 | | |
 |---|---|
-| **Supported device** | Digidesign **Mbox, 1st generation** (silver/grey, USB 1.1, USB ID `0dba:1000`) |
-| **Not supported** | Mbox 2, Mbox 2 Pro/Mini/Micro, Mbox 3rd gen (different hardware) |
-| **Channels** | 2 inputs, 2 outputs |
-| **Format** | 24-bit, **48 kHz** (the only rate this hardware supports) |
-| **macOS** | 12 Monterey or later - Apple Silicon and Intel (universal build) |
+| **Works with** | Digidesign **Mbox, 1st generation** (the silver/grey one with USB 1.1) |
+| **Does not work with** | Mbox 2, Mbox 2 Pro/Mini/Micro, Mbox 3rd gen (different hardware) |
 | **Tested on** | Mac mini M2 Pro, macOS 27.2.1 |
+
+## What's new
+
+**1.2.0** - December 2026
+- The Mac's sleep and wake are handled cleanly: the driver lets the Mbox go before the Mac
+  sleeps and picks it up again on wake.
+- Fixed a small background issue that built up while nothing was playing.
+
+**1.1.0** - December 2026
+- The Mac's volume slider, volume keys and mute now control the Mbox (before, the slider was
+  greyed out). The level is remembered after restart.
+
+**1.0.0** - December 2026
+- First release: the Mbox works on modern Macs - recording, playback, both at once, in every
+  app, with a simple installer.
+
+Downloads of every version are on the [Releases page](../../releases).
 
 ## Install (no Terminal needed)
 
 1. Download **`MboxDriver-x.y.z.pkg`** from the [latest release](../../releases/latest).
-2. Double-click it. Because the installer is not signed with a paid Apple Developer
-   certificate, macOS stops it the first time:
-   - open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**
-     next to the message about `MboxDriver…pkg`, then confirm.
-3. Follow the installer. It asks for your administrator password once and restarts the
-   macOS audio service (sound stops for a second).
+2. Double-click it. The first time, macOS stops it because the installer is not signed with a
+   paid Apple certificate:
+   open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**
+   next to the message about `MboxDriver…pkg`, then confirm.
+3. Follow the installer. It asks for your password once; the Mac's sound stops for a second.
 4. Plug in the Mbox - the **USB** light comes on.
 5. Pick **Mbox** in System Settings › Sound or in your app, and set the app to **48 kHz**.
 
-The driver starts automatically at every login and copes with the Mbox being unplugged and
-plugged back in at any time.
+Updating to a newer version works the same way - just install the new package.
 
 ## Using the Mbox
 
@@ -53,10 +73,8 @@ Everything on the front panel is analog and works as it always did:
 - **Mix** knob: blends what you hear between *input* (zero-latency direct monitoring, no
   computer involved) and *playback* (audio from the Mac). Use it instead of software
   monitoring while recording.
-- **Volume:** the volume slider in Control Center and System Settings › Sound, the keyboard
-  volume keys and mute all work with the Mbox (since 1.1.0). The level is applied in software
-  and remembered across restarts; at 100 % the signal is untouched. The front-panel knobs
-  still set the analog levels as before.
+- **Volume:** the Mac's volume slider, the volume keys and mute work with the Mbox. The
+  front-panel knobs still work as before.
 - **Inserts** must be left empty unless you use a TRS insert cable - anything plugged in
   breaks the signal path.
 
@@ -64,7 +82,25 @@ Everything on the front panel is analog and works as it always did:
 
 Open **Applications › Utilities › Uninstall Mbox Driver** and confirm. Done.
 
-## How it works
+## Troubleshooting
+
+**The Mbox does not appear in my app.** Quit and reopen the app (apps only look for new devices
+at launch). Make sure the Mbox's USB light is on. Check the engine log:
+`~/Library/Logs/mboxd.log` (Finder › Go › Go to Folder… › `~/Library/Logs`). It should say
+`Mbox connected, streaming 2 in / 2 out @ 48 kHz`.
+
+**My app says the sample rate is unsupported.** Set the project/app to 48 kHz.
+
+**Silence when recording a microphone.** See *Using the Mbox* above - XLR cable and *Source:
+mic*, and turn up *Gain*.
+
+**I hear clicks.** Please open an issue and attach `~/Library/Logs/mboxd.log`; the engine logs
+every stall or re-sync with its cause.
+
+<details>
+<summary><b>For developers: how it works, diagnostics, building from source</b></summary>
+
+### How it works
 
 ```
  Your app ─► Core Audio (coreaudiod) ─► Mbox.driver ──┐   shared memory
@@ -82,7 +118,7 @@ Open **Applications › Utilities › Uninstall Mbox Driver** and confirm. Done.
 - **No kernel extension, no DriverKit, no SIP or "Reduced Security" change.** Everything runs
   in user space.
 
-### Glitch-free clock handling
+#### Glitch-free clock handling
 
 The Mbox runs on its own crystal and the Mac on another. Left alone, the tiny difference
 (typically tens of ppm) slowly drains or overfills the buffers until the driver has to skip -
@@ -101,22 +137,9 @@ USB-vs-Mac clock offset (up to ±100 ppm) and IO buffer size (128-2048 frames) i
 dropouts, no discontinuities, no under- or overruns**, also in one-hour runs, with
 **SINAD of 86-120 dB** on test tones up to 18 kHz.
 
-## Troubleshooting
+### Diagnostics
 
-**The Mbox does not appear in my app.** Quit and reopen the app (apps only look for new devices
-at launch). Make sure the Mbox's USB light is on. Check the engine log:
-`~/Library/Logs/mboxd.log` (Finder › Go › Go to Folder… › `~/Library/Logs`). It should say
-`Mbox connected, streaming 2 in / 2 out @ 48 kHz`.
-
-**My app says the sample rate is unsupported.** Set the project/app to 48 kHz.
-
-**Silence when recording a microphone.** See *Using the Mbox* above - XLR cable and *Source:
-mic*, and turn up *Gain*.
-
-**I hear clicks.** Please open an issue and attach `~/Library/Logs/mboxd.log`; the engine logs
-every stall or re-sync with its cause.
-
-**Diagnostics.** The installer also contains `mboxctl`, a command-line test tool (device info,
+The installer also contains `mboxctl`, a command-line test tool (device info,
 test tone, record/play WAV, loopback). Stop the engine first:
 
 ```bash
@@ -125,7 +148,7 @@ launchctl bootout gui/$(id -u)/cz.lolek.mboxd
 launchctl bootstrap gui/$(id -u) /Library/LaunchAgents/cz.lolek.mboxd.plist   # start it again
 ```
 
-## Building from source
+### Building from source
 
 Requires the Xcode Command Line Tools (`xcode-select --install`).
 
@@ -135,7 +158,10 @@ bash packaging/build_pkg.sh      # downloads & builds libusb, builds everything,
 cd tests && make test            # engine simulation (also runs on Linux)
 ```
 
-Every push is built by GitHub Actions; pushing a `v*` tag publishes a release with the `.pkg`.
+Every push is built and tested by GitHub Actions; releases are published by the workflows in
+`.github/workflows`.
+
+</details>
 
 ## Credits
 
