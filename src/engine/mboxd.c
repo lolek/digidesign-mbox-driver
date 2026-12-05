@@ -449,7 +449,14 @@ static void prepare_out(struct libusb_transfer *t) {
     /* Centering: steer the *minimum* lag over ~250 ms (the moment just before
      * Core Audio's next block arrives) to OUT_MIN_TARGET, so the read position
      * never gets close to unwritten audio, whatever the IO buffer size. */
-    if (g_ring && !g_priming && g_play_init && wmax >= g_play_head) {
+    if (g_idle_tx >= 12) {
+        /* Nothing is playing: there is no lag to steer. Reset the centering so it
+         * cannot wind up against the empty buffer, and so playback restarts clean
+         * (it re-primes anyway when Core Audio writes again). */
+        memset(&g_out_ctl, 0, sizeof g_out_ctl);
+        g_out_corr = 0.0;
+        g_win_min = 1e18; g_win_n = 0;
+    } else if (g_ring && !g_priming && g_play_init && wmax >= g_play_head) {
         double lag = (double)wmax - g_play_pos;
         if (lag < g_win_min) g_win_min = lag;
         if (++g_win_n >= 32) {

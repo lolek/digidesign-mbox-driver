@@ -4,7 +4,7 @@
 /* Full-duplex simulation. Device crystal at (1+ppm) relative to the Mac clock.
    Core Audio uses IO buffer `bs`, with random scheduling jitter. */
 static unsigned rng=12345; static double urand(void){ rng=rng*1103515245u+12345u; return ((rng>>8)&0xffff)/65536.0; }
-static double capm=0; static int run(double ppm, int bs, double secs, double fo, double fi, const char*dumpo, const char*dumpi){
+static double capm=0, idle_from=-1, idle_to=-1; static int run(double ppm, int bs, double secs, double fo, double fi, const char*dumpo, const char*dumpi){
   shm_unlink(MB_RING_NAME); int cr; g_ring=mb_ring_create(&cr);
   /* reset engine state like run_session */
   g_fb_rd=g_fb_wr=0; g_play_init=g_priming=0; g_play_head=g_last_wmax=0; g_reanchors=0;
@@ -28,7 +28,9 @@ static double capm=0; static int run(double ppm, int bs, double secs, double fo,
     double ca_now=m*48.0*(1.0+capm*1e-6);
     while(ca_now >= ca_next_io){
       /* output: write bs frames at sample time st (st runs ahead of now by bs+safety) */
-      while((double)st < ca_now + 2*bs + 256){
+      int idle_now = idle_from>=0 && m>=idle_from*1000 && m<idle_to*1000;
+      if(idle_now){ st=(uint64_t)(ca_now+2*bs+256); }   /* Core Audio stopped: no writes, timeline moves on */
+      while(!idle_now && (double)st < ca_now + 2*bs + 256){
         for(int i=0;i<bs;i++){ float v=(float)(0.5*sin(2*M_PI*fo*(double)(st+i)/48000.0)); io[i*2]=io[i*2+1]=v; }
         mb_out_write_at(g_ring, st, io, bs); st+=bs; }
       /* input: read bs frames */
@@ -41,6 +43,7 @@ static double capm=0; static int run(double ppm, int bs, double secs, double fo,
       io_k++; ca_next_io = io_k*(double)bs + bs*0.3*(urand()-0.5);  /* fixed timeline, +-15 % jitter */
     }
     /* every 8 ms the engine prepares an OUT transfer */
+    if(idle_from>=0 && m==(long)(idle_to*1000)-1) printf("  end of idle: out corr %+.1f ppm\n", g_out_corr*1e6);
     if(m%8==7){ prepare_out(t);
       for(int i=0;i<PKTS_PER_XFER;i++){ uint8_t*p=libusb_get_iso_packet_buffer(t,i); int k=t->iso_packet_desc[i].length/6;
         for(int j=0;j<k;j++){ int32_t v=(p[j*6]<<16)|(p[j*6+1]<<8)|p[j*6+2]; if(v&0x800000)v|=~0xffffff; double y=v/8388607.0;
@@ -52,6 +55,7 @@ static double capm=0; static int run(double ppm, int bs, double secs, double fo,
   return (g_reanchors||bado||under||drops||badi)?1:0;
 }
 int main(int argc,char**argv){ sinc_init(); int bad=0; if(getenv("CAPPM")) capm=atof(getenv("CAPPM"));
+  if(getenv("IDLE")){ idle_from=30; idle_to=30+atof(getenv("IDLE")); }
   if(argc>1){ return run(atof(argv[1]),atoi(argv[2]),atof(argv[3]),atof(argv[4]),atof(argv[4]),argv[5],argv[6]); }
   double p[]={0,30,-30,100,-100,500,-500}; int bss[]={128,512,1024,2048};
   for(int i=0;i<7;i++) for(int j=0;j<4;j++) bad+=run(p[i],bss[j],60,997,997,NULL,NULL);
