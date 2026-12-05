@@ -1,3 +1,12 @@
+## Mbox Driver 1.2.0
+
+- **Sleep and wake.** Before the Mac goes to sleep the driver stops streaming and releases the
+  Mbox cleanly; after wake it reconnects on its own. The driver never prevents sleep.
+- **Fix:** while nothing was playing, the playback buffer regulator slowly drifted to its
+  limit (visible as "centering out -300 ppm" in the log). It now rests at zero while idle, so
+  playback always restarts from a clean state.
+- The 10-minute status line in `~/Library/Logs/mboxd.log` says when nothing is playing.
+
 ## Mbox Driver 1.1.0
 
 - **macOS volume control works.** The Mbox now has an output volume and mute, so the volume

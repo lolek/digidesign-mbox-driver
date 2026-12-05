@@ -29,6 +29,10 @@
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
+#include <pthread.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
+#include <IOKit/IOMessage.h>
 #endif
 
 #define MBOX_VID 0x0dba
@@ -73,6 +77,12 @@ static uint8_t g_fbq[FBQ_LEN];
 static unsigned g_fb_rd = 0, g_fb_wr = 0;
 
 static void on_sig(int s) { (void)s; g_quit = 1; }
+
+/* System sleep: the power thread sets g_sleep_req before the Mac sleeps and
+ * waits (bounded) until the USB session has shut down cleanly (g_in_session 0),
+ * so the Mbox is released in an orderly way instead of the transfers being cut
+ * off mid-flight. After wake the main loop reopens the device as usual. */
+static volatile int g_sleep_req = 0, g_in_session = 0;
 static void logmsg(const char *fmt, ...);
 
 /* Glitch diagnostics, reported to the log (rate-limited). */
@@ -579,7 +589,7 @@ static void run_session(void) {
     if (!g_stop) logmsg("Mbox connected, streaming 2 in / 2 out @ 48 kHz");
 
     time_t last_stat = time(NULL);
-    while (!g_stop && !g_quit) {
+    while (!g_stop && !g_quit && !g_sleep_req) {
         struct timeval tv = { 0, 100000 };
         libusb_handle_events_timeout_completed(NULL, &tv, NULL);
         time_t now = time(NULL);
@@ -602,8 +612,8 @@ static void run_session(void) {
             last_event = now;
         }
         if (now - last_stat >= 600) { /* status line every 10 minutes */
-            logmsg("running: Mbox crystal %+.1f ppm, centering out %+.1f / in %+.1f ppm, packet errors in/out %llu/%llu",
-                   (g_dev_ratio - 1.0) * 1e6, g_out_corr * 1e6, g_in_corr * 1e6,
+            logmsg("running%s: Mbox crystal %+.1f ppm, centering out %+.1f / in %+.1f ppm, packet errors in/out %llu/%llu",
+                   g_idle_tx >= 12 ? " (nothing playing)" : "", (g_dev_ratio - 1.0) * 1e6, g_out_corr * 1e6, g_in_corr * 1e6,
                    (unsigned long long)g_in_err, (unsigned long long)g_out_err);
             last_stat = now;
         }
@@ -634,8 +644,45 @@ static void run_session(void) {
         libusb_set_interface_alt_setting(g_dev, IFACE_AS, 0);
         libusb_release_interface(g_dev, IFACE_AS);
     }
-    logmsg(g_unplugged ? "Mbox disconnected, waiting for it to return" : "streaming stopped");
+    logmsg(g_unplugged ? "Mbox disconnected, waiting for it to return"
+                       : g_sleep_req ? "Mac is going to sleep: streaming stopped, Mbox released"
+                                     : "streaming stopped");
 }
+
+#ifdef __APPLE__
+static io_connect_t g_pm_root = MACH_PORT_NULL;
+
+static void pm_cb(void *ref, io_service_t svc, natural_t msg, void *arg) {
+    (void)ref; (void)svc;
+    switch (msg) {
+    case kIOMessageCanSystemSleep:          /* idle sleep request: never veto it */
+        IOAllowPowerChange(g_pm_root, (long)arg);
+        break;
+    case kIOMessageSystemWillSleep:
+        g_sleep_req = 1;
+        for (int i = 0; g_in_session && i < 400; i++) usleep(10000);   /* <= 4 s */
+        IOAllowPowerChange(g_pm_root, (long)arg);
+        break;
+    case kIOMessageSystemHasPoweredOn:
+        if (g_sleep_req) logmsg("Mac woke up: reconnecting the Mbox");
+        g_sleep_req = 0;
+        break;
+    default:
+        break;
+    }
+}
+
+static void *pm_thread(void *unused) {
+    (void)unused;
+    IONotificationPortRef port = NULL;
+    io_object_t notifier = 0;
+    g_pm_root = IORegisterForSystemPower(NULL, &port, pm_cb, &notifier);
+    if (g_pm_root == MACH_PORT_NULL) { logmsg("warning: cannot watch system sleep"); return NULL; }
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(port), kCFRunLoopCommonModes);
+    CFRunLoopRun();
+    return NULL;
+}
+#endif
 
 #ifndef MBOXD_VERSION
 #define MBOXD_VERSION "dev"
@@ -666,11 +713,20 @@ int main(int argc, char **argv) {
     if (r < 0) { logmsg("libusb_init: %s", libusb_strerror(r)); return 1; }
     sinc_init();
     make_realtime();
+#ifdef __APPLE__
+    {   /* created after make_realtime(), so it stays an ordinary-priority thread */
+        pthread_t th;
+        if (pthread_create(&th, NULL, pm_thread, NULL) == 0) pthread_detach(th);
+    }
+#endif
 
     int waiting_logged = 0;
     while (!g_quit) {
+        if (g_sleep_req) { usleep(100000); continue; }      /* Mac asleep / going to sleep */
+        g_in_session = 1;
         g_dev = libusb_open_device_with_vid_pid(NULL, MBOX_VID, MBOX_PID);
         if (!g_dev) {
+            g_in_session = 0;
             if (!waiting_logged) { logmsg("waiting for the Mbox to be connected..."); waiting_logged = 1; }
             sleep(1);
             continue;
@@ -679,7 +735,8 @@ int main(int argc, char **argv) {
         run_session();
         libusb_close(g_dev);
         g_dev = NULL;
-        if (!g_quit) sleep(1);
+        g_in_session = 0;
+        if (!g_quit && !g_sleep_req) sleep(1);
     }
     libusb_exit(NULL);
     if (g_ring) { mb_store32(&g_ring->engineRunning, 0); mb_ring_close(g_ring, 0); }

@@ -47,7 +47,8 @@ static double capm=0, idle_from=-1, idle_to=-1; static int run(double ppm, int b
     if(m%8==7){ prepare_out(t);
       for(int i=0;i<PKTS_PER_XFER;i++){ uint8_t*p=libusb_get_iso_packet_buffer(t,i); int k=t->iso_packet_desc[i].length/6;
         for(int j=0;j<k;j++){ int32_t v=(p[j*6]<<16)|(p[j*6+1]<<8)|p[j*6+2]; if(v&0x800000)v|=~0xffffff; double y=v/8388607.0;
-          int warm=m>20000; if(warm&&so){double d=fabs(y-prev_o); if(d>maxso)maxso=d; if(d>limo)bado++;} prev_o=y; so=1; if(fo_&&warm){float yf=(float)y; fwrite(&yf,4,1,fo_);} } } }
+          int warm=m>20000 && !(idle_from>=0 && m>=idle_from*1000-200 && m<idle_to*1000+500);  /* idle edges: sound stops/starts by design */
+          if(warm&&so){double d=fabs(y-prev_o); if(d>maxso)maxso=d; if(d>limo)bado++;} prev_o=y; so=1; if(fo_&&warm){float yf=(float)y; fwrite(&yf,4,1,fo_);} } } }
   }
   if(fo_)fclose(fo_); if(fi_)fclose(fi_);
   printf("ppm %+6.0f bs %4d %5.0fs | OUT reanchors %llu badsteps %ld maxstep %.4f/%.4f corr %+.1fppm | IN under %ld drops %ld badsteps %ld | dev_ratio %+.2fppm\n",
